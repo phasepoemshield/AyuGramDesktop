@@ -1,0 +1,71 @@
+name: Build AyuGram Desktop (macOS arm64)
+
+on:
+  push:
+    branches:
+      - 'helper/**'
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    runs-on: macos-15
+    timeout-minutes: 350
+
+    steps:
+      - name: Checkout AyuGramDesktop
+        uses: actions/checkout@v4
+        with:
+          path: tdesktop
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Install macOS build dependencies
+        run: |
+          brew install automake libtool cmake wget pkg-config gnu-tar ninja nasm meson
+
+      - name: Cache prebuilt Libraries
+        id: cache-libs
+        uses: actions/cache@v4
+        with:
+          path: |
+            Libraries
+            ThirdParty
+          key: ayugram-mac-libs-v1-${{ hashFiles('tdesktop/Telegram/build/prepare/prepare.py') }}
+
+      - name: Prepare Libraries (mac.sh)
+        if: steps.cache-libs.outputs.cache-hit != 'true'
+        run: |
+          ./tdesktop/Telegram/build/prepare/mac.sh
+
+      - name: Configure AyuGramDesktop (arm64)
+        working-directory: tdesktop/Telegram
+        run: |
+          ./configure.sh \
+            -D TDESKTOP_API_ID=2040 \
+            -D TDESKTOP_API_HASH=b18441a1ff607e10a989891a5462e627 \
+            -D DESKTOP_APP_MAC_ARCH="arm64"
+
+      - name: Build Release AyuGram.app
+        working-directory: tdesktop/out
+        run: |
+          cmake --build . --config Release --target Telegram
+
+      - name: Package AyuGram-macOS-arm64.zip
+        run: |
+          APP_PATH="$(find tdesktop/out/Release -maxdepth 2 -name '*.app' -type d | head -n 1)"
+          if [ -z "$APP_PATH" ]; then
+            echo "Built .app bundle not found in tdesktop/out/Release" >&2
+            ls -la tdesktop/out/Release || true
+            exit 1
+          fi
+          echo "Found app bundle: $APP_PATH"
+          codesign --force --deep --sign - "$APP_PATH" || true
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" AyuGram-macOS-arm64.zip
+          ls -lh AyuGram-macOS-arm64.zip
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AyuGram-macOS-arm64
+          path: AyuGram-macOS-arm64.zip
+          retention-days: 14
