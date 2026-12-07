@@ -1069,6 +1069,30 @@ void AyuSettings::setStreamerMode(bool val) {
 	save();
 }
 
+void AyuSettings::setCallHotkeyMute(const QString &val) {
+	if (_callHotkeyMute.current() == val) return;
+	_callHotkeyMute = val;
+	save();
+}
+
+void AyuSettings::setCallHotkeyDeafen(const QString &val) {
+	if (_callHotkeyDeafen.current() == val) return;
+	_callHotkeyDeafen = val;
+	save();
+}
+
+void AyuSettings::setCallHotkeyHangUp(const QString &val) {
+	if (_callHotkeyHangUp.current() == val) return;
+	_callHotkeyHangUp = val;
+	save();
+}
+
+void AyuSettings::setDeafenAutoMutesMic(bool val) {
+	if (_deafenAutoMutesMic.current() == val) return;
+	_deafenAutoMutesMic = val;
+	save();
+}
+
 void to_json(nlohmann::json &j, const AyuSettings &s) {
 	auto ghostAccounts = nlohmann::json::object();
 	for (const auto &[key, value] : s._ghostAccounts) {
@@ -1165,6 +1189,10 @@ void to_json(nlohmann::json &j, const AyuSettings &s) {
 		{"avatarCorners", s._avatarCorners.current()},
 		{"singleCornerRadius", s._singleCornerRadius.current()},
 		{"streamerMode", s._streamerMode.current()},
+		{"callHotkeyMute", s._callHotkeyMute.current()},
+		{"callHotkeyDeafen", s._callHotkeyDeafen.current()},
+		{"callHotkeyHangUp", s._callHotkeyHangUp.current()},
+		{"deafenAutoMutesMic", s._deafenAutoMutesMic.current()},
 		{"messageShotSettings", s._messageShotSettings}
 	};
 }
@@ -1269,6 +1297,10 @@ void from_json(const nlohmann::json &j, AyuSettings &s) {
 	s._avatarCorners = j.value("avatarCorners", defaults._avatarCorners.current());
 	s._singleCornerRadius = j.value("singleCornerRadius", defaults._singleCornerRadius.current());
 	s._streamerMode = j.value("streamerMode", defaults._streamerMode.current());
+	s._callHotkeyMute = j.value("callHotkeyMute", defaults._callHotkeyMute.current());
+	s._callHotkeyDeafen = j.value("callHotkeyDeafen", defaults._callHotkeyDeafen.current());
+	s._callHotkeyHangUp = j.value("callHotkeyHangUp", defaults._callHotkeyHangUp.current());
+	s._deafenAutoMutesMic = j.value("deafenAutoMutesMic", defaults._deafenAutoMutesMic.current());
 
 	if (j.contains("messageShotSettings") && j["messageShotSettings"].is_object()) {
 		j["messageShotSettings"].get_to(s._messageShotSettings);

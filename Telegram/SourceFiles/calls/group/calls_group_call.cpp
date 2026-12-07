@@ -3586,11 +3586,24 @@ void GroupCall::updateInstanceMuteState() {
 		&& state != MuteState::PushToTalk);
 }
 
+void GroupCall::setDeafened(bool deafened) {
+	if (_deafened.current() == deafened) {
+		return;
+	}
+	_deafened = deafened;
+	if (_instance) {
+		updateInstanceVolumes(true);
+	}
+}
+
 float64 GroupCall::singleSourceVolumeValue() const {
+	if (_deafened.current()) {
+		return 0.;
+	}
 	return _singleSourceVolume / float64(Group::kDefaultVolume);
 }
 
-void GroupCall::updateInstanceVolumes() {
+void GroupCall::updateInstanceVolumes(bool force) {
 	const auto real = lookupReal();
 	if (!real) {
 		return;
@@ -3606,18 +3619,22 @@ void GroupCall::updateInstanceVolumes() {
 	} else {
 		const auto &participants = real->participants();
 		for (const auto &participant : participants) {
-			updateInstanceVolume(std::nullopt, participant);
+			updateInstanceVolume(std::nullopt, participant, force);
 		}
 	}
 }
 
 void GroupCall::updateInstanceVolume(
 		const std::optional<Data::GroupCallParticipant> &was,
-		const Data::GroupCallParticipant &now) {
-	const auto nonDefault = now.mutedByMe
+		const Data::GroupCallParticipant &now,
+		bool force) {
+	const auto deafened = _deafened.current();
+	const auto nonDefault = deafened
+		|| force
+		|| now.mutedByMe
 		|| (now.volume != Group::kDefaultVolume);
 	const auto volumeChanged = was
-		? (was->volume != now.volume || was->mutedByMe != now.mutedByMe)
+		? (deafened || force || was->volume != now.volume || was->mutedByMe != now.mutedByMe)
 		: nonDefault;
 	const auto additionalSsrc = GetAdditionalAudioSsrc(now.videoParams);
 	const auto set = now.ssrc
@@ -3626,7 +3643,7 @@ void GroupCall::updateInstanceVolume(
 		&& (volumeChanged
 			|| (was && (GetAdditionalAudioSsrc(was->videoParams)
 				!= additionalSsrc)));
-	const auto localVolume = now.mutedByMe
+	const auto localVolume = (deafened || now.mutedByMe)
 		? 0.
 		: (now.volume / float64(Group::kDefaultVolume));
 	if (set) {

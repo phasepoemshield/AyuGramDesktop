@@ -221,6 +221,13 @@ public:
 	[[nodiscard]] rpl::producer<bool> mutedValue() const {
 		return _muted.value();
 	}
+	void setDeafened(bool deafened);
+	[[nodiscard]] bool deafened() const {
+		return _deafened.current();
+	}
+	[[nodiscard]] rpl::producer<bool> deafenedValue() const {
+		return _deafened.value();
+	}
 
 	[[nodiscard]] not_null<Webrtc::VideoTrack*> videoIncoming() const;
 	[[nodiscard]] not_null<Webrtc::VideoTrack*> videoOutgoing() const;
@@ -387,6 +394,7 @@ private:
 	std::vector<not_null<PeerData*>> _conferenceParticipants;
 
 	std::unique_ptr<tgcalls::Instance> _instance;
+	rpl::variable<bool> _deafened = false;
 	std::shared_ptr<tgcalls::VideoCaptureInterface> _videoCapture;
 	QString _videoCaptureDeviceId;
 	bool _videoCaptureIsScreencast = false;

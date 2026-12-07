@@ -328,6 +328,13 @@ public:
 		not_null<Webrtc::VideoTrack*> track);
 
 	void setMuted(MuteState mute);
+	void setDeafened(bool deafened);
+	[[nodiscard]] bool deafened() const {
+		return _deafened.current();
+	}
+	[[nodiscard]] rpl::producer<bool> deafenedValue() const {
+		return _deafened.value();
+	}
 	void setMutedAndUpdate(MuteState mute);
 	[[nodiscard]] MuteState muted() const {
 		return _muted.current();
@@ -590,10 +597,11 @@ private:
 	void maybeSendMutedUpdate(MuteState previous);
 	void sendSelfUpdate(SendUpdateType type);
 	void updateInstanceMuteState();
-	void updateInstanceVolumes();
+	void updateInstanceVolumes(bool force = false);
 	void updateInstanceVolume(
 		const std::optional<Data::GroupCallParticipant> &was,
-		const Data::GroupCallParticipant &now);
+		const Data::GroupCallParticipant &now,
+		bool force = false);
 	void applyMeInCallLocally();
 	void startRejoin();
 	void rejoin();
@@ -803,6 +811,7 @@ private:
 	bool _rtmp = false;
 	bool _reloadedStaleCall = false;
 	int _singleSourceVolume = 0;
+	rpl::variable<bool> _deafened = false;
 
 	SubChainState _subchains[kSubChainsCount];
 

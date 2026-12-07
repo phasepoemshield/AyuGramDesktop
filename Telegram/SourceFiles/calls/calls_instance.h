@@ -45,6 +45,12 @@ namespace tgcalls {
 class VideoCaptureInterface;
 } // namespace tgcalls
 
+namespace base {
+class GlobalShortcutManager;
+class GlobalShortcutValue;
+using GlobalShortcut = std::shared_ptr<GlobalShortcutValue>;
+} // namespace base
+
 namespace Calls {
 
 class Call;
@@ -158,6 +164,16 @@ public:
 	[[nodiscard]] bool isSharingScreen() const;
 	[[nodiscard]] bool isQuitPrevent();
 
+	void applyAyuGlobalCallHotkeys();
+	void toggleAyuMute();
+	void toggleAyuDeafen();
+	void ayuHangUp();
+	[[nodiscard]] bool isAyuDeafened() const {
+		return _ayuDeafened;
+	}
+	[[nodiscard]] auto ensureAyuGlobalShortcutManager()
+		-> std::shared_ptr<base::GlobalShortcutManager>;
+
 private:
 	class Delegate;
 	friend class Delegate;
@@ -232,6 +248,14 @@ private:
 	base::flat_map<
 		not_null<Main::Session*>,
 		std::vector<base::weak_ptr<GroupCall>>> _streams;
+
+	std::shared_ptr<base::GlobalShortcutManager> _ayuShortcutManager;
+	base::GlobalShortcut _ayuMuteShortcut;
+	base::GlobalShortcut _ayuDeafenShortcut;
+	base::GlobalShortcut _ayuHangUpShortcut;
+	bool _ayuDeafened = false;
+	bool _ayuWasMicMutedBeforeDeafen = false;
+	rpl::lifetime _ayuLifetime;
 
 };
 

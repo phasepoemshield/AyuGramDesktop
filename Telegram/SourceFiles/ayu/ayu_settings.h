@@ -353,6 +353,10 @@ public:
 	[[nodiscard]] int avatarCorners() const { return _avatarCorners.current(); }
 	[[nodiscard]] bool singleCornerRadius() const { return _singleCornerRadius.current(); }
 	[[nodiscard]] bool streamerMode() const { return _streamerMode.current(); }
+	[[nodiscard]] const QString &callHotkeyMute() const { return _callHotkeyMute.current(); }
+	[[nodiscard]] const QString &callHotkeyDeafen() const { return _callHotkeyDeafen.current(); }
+	[[nodiscard]] const QString &callHotkeyHangUp() const { return _callHotkeyHangUp.current(); }
+	[[nodiscard]] bool deafenAutoMutesMic() const { return _deafenAutoMutesMic.current(); }
 
 	void setSaveDeletedMessages(bool val);
 	void setSaveMessagesHistory(bool val);
@@ -440,6 +444,10 @@ public:
 	void setAvatarCorners(int val);
 	void setSingleCornerRadius(bool val);
 	void setStreamerMode(bool val);
+	void setCallHotkeyMute(const QString &val);
+	void setCallHotkeyDeafen(const QString &val);
+	void setCallHotkeyHangUp(const QString &val);
+	void setDeafenAutoMutesMic(bool val);
 
 	[[nodiscard]] rpl::producer<bool> useGlobalGhostModeValue() const { return _useGlobalGhostMode.value(); }
 	[[nodiscard]] rpl::producer<bool> useGlobalGhostModeChanges() const { return _useGlobalGhostMode.changes(); }
@@ -615,6 +623,14 @@ public:
 	[[nodiscard]] rpl::producer<bool> singleCornerRadiusChanges() const { return _singleCornerRadius.changes(); }
 	[[nodiscard]] rpl::producer<bool> streamerModeValue() const { return _streamerMode.value(); }
 	[[nodiscard]] rpl::producer<bool> streamerModeChanges() const { return _streamerMode.changes(); }
+	[[nodiscard]] rpl::producer<QString> callHotkeyMuteValue() const { return _callHotkeyMute.value(); }
+	[[nodiscard]] rpl::producer<QString> callHotkeyMuteChanges() const { return _callHotkeyMute.changes(); }
+	[[nodiscard]] rpl::producer<QString> callHotkeyDeafenValue() const { return _callHotkeyDeafen.value(); }
+	[[nodiscard]] rpl::producer<QString> callHotkeyDeafenChanges() const { return _callHotkeyDeafen.changes(); }
+	[[nodiscard]] rpl::producer<QString> callHotkeyHangUpValue() const { return _callHotkeyHangUp.value(); }
+	[[nodiscard]] rpl::producer<QString> callHotkeyHangUpChanges() const { return _callHotkeyHangUp.changes(); }
+	[[nodiscard]] rpl::producer<bool> deafenAutoMutesMicValue() const { return _deafenAutoMutesMic.value(); }
+	[[nodiscard]] rpl::producer<bool> deafenAutoMutesMicChanges() const { return _deafenAutoMutesMic.changes(); }
 
 	friend void to_json(nlohmann::json &j, const AyuSettings &s);
 	friend void from_json(const nlohmann::json &j, AyuSettings &s);
@@ -711,6 +727,10 @@ private:
 	rpl::variable<int> _avatarCorners = 23;
 	rpl::variable<bool> _singleCornerRadius = false;
 	rpl::variable<bool> _streamerMode = false;
+	rpl::variable<QString> _callHotkeyMute;
+	rpl::variable<QString> _callHotkeyDeafen;
+	rpl::variable<QString> _callHotkeyHangUp;
+	rpl::variable<bool> _deafenAutoMutesMic = true;
 
 	rpl::variable<bool> _useGlobalGhostMode = true;
 	std::map<uint64, std::unique_ptr<GhostModeAccountSettings>> _ghostAccounts;

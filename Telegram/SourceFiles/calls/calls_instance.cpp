@@ -7,6 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "calls/calls_instance.h"
 
+#include "ayu/ayu_settings.h"
+#include "base/global_shortcuts.h"
+
 #include "calls/calls_call.h"
 #include "calls/group/calls_group_common.h"
 #include "calls/group/calls_choose_join_as.h"
@@ -189,6 +192,15 @@ Instance::Instance()
 , _cachedDhConfig(std::make_unique<DhConfig>())
 , _chooseJoinAs(std::make_unique<Group::ChooseJoinAsProcess>())
 , _startWithRtmp(std::make_unique<Group::StartRtmpProcess>()) {
+	auto &ayu = AyuSettings::getInstance();
+	rpl::merge(
+		ayu.callHotkeyMuteChanges() | rpl::to_empty,
+		ayu.callHotkeyDeafenChanges() | rpl::to_empty,
+		ayu.callHotkeyHangUpChanges() | rpl::to_empty
+	) | rpl::on_next([=] {
+		applyAyuGlobalCallHotkeys();
+	}, _ayuLifetime);
+	applyAyuGlobalCallHotkeys();
 }
 
 Instance::~Instance() {
@@ -411,6 +423,8 @@ void Instance::destroyCall(not_null<Call*> call) {
 		_currentCallPanel = nullptr;
 
 		auto taken = base::take(_currentCall);
+		_ayuDeafened = false;
+		_ayuWasMicMutedBeforeDeafen = false;
 		_currentCallChanges.fire(nullptr);
 		taken.reset();
 
@@ -475,6 +489,8 @@ void Instance::destroyGroupCall(not_null<GroupCall*> call) {
 		_currentGroupCallPanel = nullptr;
 
 		auto taken = base::take(_currentGroupCall);
+		_ayuDeafened = false;
+		_ayuWasMicMutedBeforeDeafen = false;
 		_currentGroupCallChanges.fire(nullptr);
 		taken.reset();
 
@@ -1228,5 +1244,167 @@ void Instance::showConferenceInvite(
 	}
 }
 
+
+auto Instance::ensureAyuGlobalShortcutManager()
+-> std::shared_ptr<base::GlobalShortcutManager> {
+	if (!_ayuShortcutManager && base::GlobalShortcutsAvailable()) {
+		_ayuShortcutManager = base::CreateGlobalShortcutManager();
+	}
+	return _ayuShortcutManager;
+}
+
+void Instance::applyAyuGlobalCallHotkeys() {
+	const auto &ayu = AyuSettings::getInstance();
+	const auto muteRaw = QByteArray::fromBase64(ayu.callHotkeyMute().toLatin1());
+	const auto deafenRaw = QByteArray::fromBase64(ayu.callHotkeyDeafen().toLatin1());
+	const auto hangUpRaw = QByteArray::fromBase64(ayu.callHotkeyHangUp().toLatin1());
+
+	if (_ayuShortcutManager) {
+		if (_ayuMuteShortcut) {
+			_ayuShortcutManager->stopWatching(_ayuMuteShortcut);
+			_ayuMuteShortcut = nullptr;
+		}
+		if (_ayuDeafenShortcut) {
+			_ayuShortcutManager->stopWatching(_ayuDeafenShortcut);
+			_ayuDeafenShortcut = nullptr;
+		}
+		if (_ayuHangUpShortcut) {
+			_ayuShortcutManager->stopWatching(_ayuHangUpShortcut);
+			_ayuHangUpShortcut = nullptr;
+		}
+	}
+
+	if ((muteRaw.isEmpty() && deafenRaw.isEmpty() && hangUpRaw.isEmpty())
+		|| !base::GlobalShortcutsAvailable()
+		|| !base::GlobalShortcutsAllowed()) {
+		return;
+	}
+
+	const auto manager = ensureAyuGlobalShortcutManager();
+	if (!manager) {
+		return;
+	}
+
+	if (!muteRaw.isEmpty()) {
+		if (auto s = manager->shortcutFromSerialized(muteRaw)) {
+			_ayuMuteShortcut = std::move(s);
+			manager->startWatching(_ayuMuteShortcut, [=](bool pressed) {
+				if (pressed) {
+					crl::on_main(this, [=] { toggleAyuMute(); });
+				}
+			});
+		}
+	}
+	if (!deafenRaw.isEmpty()) {
+		if (auto s = manager->shortcutFromSerialized(deafenRaw)) {
+			_ayuDeafenShortcut = std::move(s);
+			manager->startWatching(_ayuDeafenShortcut, [=](bool pressed) {
+				if (pressed) {
+					crl::on_main(this, [=] { toggleAyuDeafen(); });
+				}
+			});
+		}
+	}
+	if (!hangUpRaw.isEmpty()) {
+		if (auto s = manager->shortcutFromSerialized(hangUpRaw)) {
+			_ayuHangUpShortcut = std::move(s);
+			manager->startWatching(_ayuHangUpShortcut, [=](bool pressed) {
+				if (pressed) {
+					crl::on_main(this, [=] { ayuHangUp(); });
+				}
+			});
+		}
+	}
+}
+
+void Instance::toggleAyuMute() {
+	if (!_currentCall && !_currentGroupCall) {
+		return;
+	}
+	if (_ayuDeafened) {
+		// Discord behavior: pressing Mute while deafened undeafens AND unmutes the mic.
+		_ayuDeafened = false;
+		if (_currentCall) {
+			_currentCall->setDeafened(false);
+			_currentCall->setMuted(false);
+		} else if (_currentGroupCall) {
+			_currentGroupCall->setDeafened(false);
+			_currentGroupCall->setMutedAndUpdate(MuteState::Active);
+		}
+		playSoundOnce("group_call_allowed");
+		return;
+	}
+
+	bool nowMuted = false;
+	if (_currentCall) {
+		nowMuted = !_currentCall->muted();
+		_currentCall->setMuted(nowMuted);
+	} else if (_currentGroupCall) {
+		const auto wasMuted = (_currentGroupCall->muted() != MuteState::Active
+			&& _currentGroupCall->muted() != MuteState::PushToTalk);
+		nowMuted = !wasMuted;
+		_currentGroupCall->setMutedAndUpdate(nowMuted
+			? MuteState::Muted
+			: MuteState::Active);
+	}
+	playSoundOnce(nowMuted ? "group_call_end" : "group_call_allowed");
+}
+
+void Instance::toggleAyuDeafen() {
+	if (!_currentCall && !_currentGroupCall) {
+		return;
+	}
+	const auto autoMuteMic = AyuSettings::getInstance().deafenAutoMutesMic();
+	if (!_ayuDeafened) {
+		if (_currentCall) {
+			_ayuWasMicMutedBeforeDeafen = _currentCall->muted();
+		} else if (_currentGroupCall) {
+			_ayuWasMicMutedBeforeDeafen = (_currentGroupCall->muted() != MuteState::Active
+				&& _currentGroupCall->muted() != MuteState::PushToTalk);
+		}
+		_ayuDeafened = true;
+		if (_currentCall) {
+			_currentCall->setDeafened(true);
+			if (autoMuteMic && !_ayuWasMicMutedBeforeDeafen) {
+				_currentCall->setMuted(true);
+			}
+		} else if (_currentGroupCall) {
+			_currentGroupCall->setDeafened(true);
+			if (autoMuteMic && !_ayuWasMicMutedBeforeDeafen) {
+				_currentGroupCall->setMutedAndUpdate(MuteState::Muted);
+			}
+		}
+		playSoundOnce("group_call_end");
+	} else {
+		_ayuDeafened = false;
+		if (_currentCall) {
+			_currentCall->setDeafened(false);
+			if (autoMuteMic && !_ayuWasMicMutedBeforeDeafen) {
+				_currentCall->setMuted(false);
+			}
+		} else if (_currentGroupCall) {
+			_currentGroupCall->setDeafened(false);
+			if (autoMuteMic && !_ayuWasMicMutedBeforeDeafen) {
+				_currentGroupCall->setMutedAndUpdate(MuteState::Active);
+			}
+		}
+		playSoundOnce("group_call_allowed");
+	}
+}
+
+void Instance::ayuHangUp() {
+	if (!_currentCall && !_currentGroupCall) {
+		return;
+	}
+	_ayuDeafened = false;
+	_ayuWasMicMutedBeforeDeafen = false;
+	if (_currentCall) {
+		_currentCall->setDeafened(false);
+		_currentCall->hangup();
+	} else if (_currentGroupCall) {
+		_currentGroupCall->setDeafened(false);
+		_currentGroupCall->hangup();
+	}
+}
 
 } // namespace Calls

@@ -1429,6 +1429,13 @@ void Call::setState(State state) {
 //	}
 //}
 
+void Call::setDeafened(bool deafened) {
+	_deafened = deafened;
+	if (_instance) {
+		_instance->setOutputVolume(deafened ? 0.0f : 1.0f);
+	}
+}
+
 void Call::setAudioDuckingEnabled(bool enabled) {
 	if (_instance) {
 		_instance->setAudioOutputDuckingEnabled(enabled);

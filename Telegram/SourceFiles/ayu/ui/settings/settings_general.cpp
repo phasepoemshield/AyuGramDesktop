@@ -11,8 +11,11 @@
 #include "ayu/ui/settings/ayu_builder.h"
 #include "ayu/ui/settings/settings_ayu_utils.h"
 #include "ayu/ui/settings/settings_main.h"
+#include "base/global_shortcuts.h"
 #include "base/platform/base_platform_info.h"
+#include "calls/calls_instance.h"
 #include "core/application.h"
+#include "platform/platform_specific.h"
 #include "lang/lang_text_entity.h"
 #include "platform/platform_translate_provider.h"
 #include "settings/settings_builder.h"
@@ -273,6 +276,128 @@ void BuildQoLToggles(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 	BuildShowPeerId(builder);
 
 	ayu.addSectionDivider();
+
+	if (base::GlobalShortcutsAvailable()) {
+		builder.addSubsectionTitle(rpl::single(QString("Call Hotkeys (Discord)")));
+
+		struct RecorderState {
+			std::shared_ptr<base::GlobalShortcutManager> manager;
+			int activeIndex = -1;
+		};
+		const auto recState = std::make_shared<RecorderState>();
+
+		const auto addHotkeyRow = [&](
+				int index,
+				QString id,
+				QString title,
+				Fn<QString()> getter,
+				Fn<void(const QString &)> setter,
+				rpl::producer<QString> valueProducer) {
+			const auto labelVar = std::make_shared<rpl::variable<QString>>(QString());
+			const auto formatDisplay = [=](const QString &b64) -> QString {
+				if (b64.isEmpty()) {
+					return QString("Off");
+				}
+				auto mgr = recState->manager
+					? recState->manager
+					: Core::App().calls().ensureAyuGlobalShortcutManager();
+				if (mgr) {
+					if (const auto s = mgr->shortcutFromSerialized(QByteArray::fromBase64(b64.toLatin1()))) {
+						return s->toDisplayString();
+					}
+				}
+				return QString("Set");
+			};
+			*labelVar = formatDisplay(getter());
+
+			builder.addButton({
+				.id = std::move(id),
+				.title = rpl::single(std::move(title)),
+				.st = &st::settingsButtonNoIcon,
+				.label = labelVar->value(),
+				.onClick = [=] {
+					if (recState->activeIndex == index) {
+						recState->activeIndex = -1;
+						if (recState->manager) {
+							recState->manager->stopRecording();
+						}
+						*labelVar = formatDisplay(getter());
+						return;
+					}
+					if (!base::GlobalShortcutsAllowed()) {
+#ifdef Q_OS_MAC
+						if (Platform::IsMac10_15OrGreater()) {
+							Platform::OpenInputMonitoringPrivacySettings();
+						} else {
+							Platform::OpenAccessibilityPrivacySettings();
+						}
+#endif // Q_OS_MAC
+						return;
+					}
+					if (!recState->manager) {
+						recState->manager = Core::App().calls().ensureAyuGlobalShortcutManager();
+					}
+					if (!recState->manager) {
+						return;
+					}
+					recState->manager->stopRecording();
+					recState->activeIndex = index;
+					*labelVar = QString("Press keys...");
+					recState->manager->startRecording([=](base::GlobalShortcut shortcut) {
+						crl::on_main([=] {
+							if (recState->activeIndex != index) {
+								return;
+							}
+							recState->activeIndex = -1;
+							recState->manager->stopRecording();
+							if (shortcut) {
+								const auto encoded = QString::fromLatin1(shortcut->serialize().toBase64());
+								setter(encoded);
+								*labelVar = shortcut->toDisplayString();
+							} else {
+								setter(QString());
+								*labelVar = QString("Off");
+							}
+						});
+					});
+				},
+			});
+			(void)valueProducer;
+		};
+
+		addHotkeyRow(
+			0,
+			u"ayu/callHotkeyMute"_q,
+			QString("Toggle Mute Mic (Global)"),
+			[] { return AyuSettings::getInstance().callHotkeyMute(); },
+			[](const QString &v) { AyuSettings::getInstance().setCallHotkeyMute(v); },
+			AyuSettings::getInstance().callHotkeyMuteValue());
+
+		addHotkeyRow(
+			1,
+			u"ayu/callHotkeyDeafen"_q,
+			QString("Toggle Deafen / Headphones (Global)"),
+			[] { return AyuSettings::getInstance().callHotkeyDeafen(); },
+			[](const QString &v) { AyuSettings::getInstance().setCallHotkeyDeafen(v); },
+			AyuSettings::getInstance().callHotkeyDeafenValue());
+
+		addHotkeyRow(
+			2,
+			u"ayu/callHotkeyHangUp"_q,
+			QString("Leave / Hang Up Call (Global)"),
+			[] { return AyuSettings::getInstance().callHotkeyHangUp(); },
+			[](const QString &v) { AyuSettings::getInstance().setCallHotkeyHangUp(v); },
+			AyuSettings::getInstance().callHotkeyHangUpValue());
+
+		ayu.addSettingToggle({
+			.id = u"ayu/deafenAutoMutesMic"_q,
+			.title = rpl::single(QString("Deafen auto-mutes mic (Discord)")),
+			.getter = &AyuSettings::deafenAutoMutesMic,
+			.setter = &AyuSettings::setDeafenAutoMutesMic,
+		});
+
+		ayu.addSectionDivider();
+	}
 
 	builder.addSubsectionTitle(rpl::single(QString("Webview")));
 
