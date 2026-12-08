@@ -3,6 +3,7 @@ name: Build AyuGram Desktop (macOS arm64)
 on:
   push:
     branches:
+      - main
       - 'helper/**'
   workflow_dispatch:
 

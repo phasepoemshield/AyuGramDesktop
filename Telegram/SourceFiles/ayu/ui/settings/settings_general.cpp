@@ -343,7 +343,7 @@ void BuildQoLToggles(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 					recState->manager->stopRecording();
 					recState->activeIndex = index;
 					*labelVar = QString("Press keys...");
-					recState->manager->startRecording([=](base::GlobalShortcut shortcut) {
+					const auto done = [=](base::GlobalShortcut shortcut) {
 						crl::on_main([=] {
 							if (recState->activeIndex != index) {
 								return;
@@ -359,7 +359,8 @@ void BuildQoLToggles(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 								*labelVar = QString("Off");
 							}
 						});
-					});
+					};
+					recState->manager->startRecording([](base::GlobalShortcut) {}, done);
 				},
 			});
 			(void)valueProducer;
