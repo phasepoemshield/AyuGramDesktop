@@ -24,7 +24,8 @@ class Call;
 
 [[nodiscard]] base::unique_qptr<Ui::RpWidget> CreateFingerprintAndSignalBars(
 	not_null<QWidget*> parent,
-	not_null<Call*> call);
+	not_null<Call*> call,
+	rpl::producer<QString> duration);
 
 struct FingerprintBadgeState {
 	struct Entry {

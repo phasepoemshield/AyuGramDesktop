@@ -92,6 +92,11 @@ callFingerprintPadding: margins(10px, 4px, 8px, 5px);
 callFingerprintSkip: 4px;
 callFingerprintSignalBarsSkip: 2px;
 callSignalBarsPadding: margins(8px, 9px, 11px, 5px);
+callFingerprintDurationSkip: 7px;
+callFingerprintDuration: LabelSimple(defaultLabelSimple) {
+	font: semiboldFont;
+	textFg: callIconFg;
+}
 
 callFingerprintTop: 8px;
 callFingerprintBottom: -16px;

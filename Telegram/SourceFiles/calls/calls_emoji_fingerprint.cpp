@@ -169,7 +169,8 @@ std::vector<EmojiPtr> ComputeEmojiFingerprint(
 
 base::unique_qptr<Ui::RpWidget> CreateFingerprintAndSignalBars(
 		not_null<QWidget*> parent,
-		not_null<Call*> call) {
+		not_null<Call*> call,
+		rpl::producer<QString> duration) {
 	class EmojiTooltipShower final : public Ui::AbstractTooltipShower {
 	public:
 		EmojiTooltipShower(not_null<QWidget*> window, const QString &text)
@@ -235,19 +236,33 @@ base::unique_qptr<Ui::RpWidget> CreateFingerprintAndSignalBars(
 	const auto fullBarsSize = bars->rect().marginsAdded(
 		st::callSignalBarsPadding
 	).size();
-	const auto fullSize = QSize(
-		(fullPrintSize.width()
-			+ st::callFingerprintSignalBarsSkip
-			+ fullBarsSize.width()),
-		fullPrintSize.height());
-	raw->resize(fullSize);
-	bars->moveToRight(
-		st::callSignalBarsPadding.right(),
+	const auto barsLeft = fullPrintSize.width()
+		+ st::callFingerprintSignalBarsSkip;
+	const auto baseWidth = barsLeft + fullBarsSize.width();
+	const auto height = fullPrintSize.height();
+	bars->move(
+		barsLeft + st::callSignalBarsPadding.left(),
 		st::callSignalBarsPadding.top());
+
+	const auto timer = Ui::CreateChild<Ui::LabelSimple>(
+		raw,
+		st::callFingerprintDuration);
+	timer->setAttribute(Qt::WA_TransparentForMouseEvents);
+	std::move(duration) | rpl::on_next([=](const QString &text) {
+		timer->setText(text);
+		timer->setVisible(!text.isEmpty());
+		timer->move(
+			bars->x() + bars->width() + st::callFingerprintDurationSkip,
+			(height - timer->height()) / 2);
+		const auto extraWidth = text.isEmpty()
+			? 0
+			: st::callFingerprintDurationSkip + timer->width();
+		raw->resize(baseWidth + extraWidth, height);
+	}, raw->lifetime());
 
 	// Paint.
 	const auto background = raw->lifetime().make_state<QImage>(
-		fullSize * style::DevicePixelRatio(),
+		fullPrintSize * style::DevicePixelRatio(),
 		QImage::Format_ARGB32_Premultiplied);
 	background->setDevicePixelRatio(style::DevicePixelRatio());
 	rpl::merge(
@@ -259,13 +274,7 @@ base::unique_qptr<Ui::RpWidget> CreateFingerprintAndSignalBars(
 
 		// Prepare.
 		auto p = QPainter(background);
-		const auto height = fullSize.height();
 		const auto fullPrintRect = QRect(QPoint(), fullPrintSize);
-		const auto fullBarsRect = QRect(
-			fullSize.width() - fullBarsSize.width(),
-			0,
-			fullBarsSize.width(),
-			height);
 		const auto bigRadius = height / 2;
 		const auto smallRadius = st::roundRadiusSmall;
 		const auto hq = PainterHighQualityEnabler(p);
@@ -275,15 +284,12 @@ base::unique_qptr<Ui::RpWidget> CreateFingerprintAndSignalBars(
 		// Fingerprint part.
 		p.setClipRect(0, 0, fullPrintSize.width() / 2, height);
 		p.drawRoundedRect(fullPrintRect, bigRadius, bigRadius);
-		p.setClipRect(fullPrintSize.width() / 2, 0, fullSize.width(), height);
+		p.setClipRect(
+			fullPrintSize.width() / 2,
+			0,
+			fullPrintSize.width(),
+			height);
 		p.drawRoundedRect(fullPrintRect, smallRadius, smallRadius);
-
-		// Signal bars part.
-		const auto middle = fullBarsRect.center().x();
-		p.setClipRect(0, 0, middle, height);
-		p.drawRoundedRect(fullBarsRect, smallRadius, smallRadius);
-		p.setClipRect(middle, 0, fullBarsRect.width(), height);
-		p.drawRoundedRect(fullBarsRect, bigRadius, bigRadius);
 
 		// Emoji.
 		const auto realSize = Ui::Emoji::GetSizeNormal();
@@ -300,8 +306,21 @@ base::unique_qptr<Ui::RpWidget> CreateFingerprintAndSignalBars(
 	}, raw->lifetime());
 
 	raw->paintRequest(
-	) | rpl::on_next([=](QRect clip) {
-		QPainter(raw).drawImage(raw->rect(), *background);
+	) | rpl::on_next([=] {
+		auto p = QPainter(raw);
+		p.drawImage(QRect(QPoint(), fullPrintSize), *background);
+
+		const auto barsRect = QRect(barsLeft, 0, raw->width() - barsLeft, height);
+		const auto middle = barsRect.center().x();
+		const auto radius = height / 2;
+		const auto smallRadius = st::roundRadiusSmall;
+		const auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(st::callBgButton);
+		p.setClipRect(0, 0, middle, height);
+		p.drawRoundedRect(barsRect, smallRadius, smallRadius);
+		p.setClipRect(middle, 0, barsRect.width(), height);
+		p.drawRoundedRect(barsRect, radius, radius);
 	}, raw->lifetime());
 
 	raw->show();

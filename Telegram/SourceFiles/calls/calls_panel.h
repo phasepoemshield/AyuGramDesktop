@@ -220,6 +220,7 @@ private:
 	int _endedDuration = 0;
 	bool _rateNameSwapped = false;
 	base::unique_qptr<Ui::RpWidget> _conferenceParticipants;
+	rpl::variable<QString> _fingerprintDuration;
 	base::unique_qptr<Ui::RpWidget> _fingerprint;
 	base::unique_qptr<Ui::PaddingWrap<Ui::FlatLabel>> _remoteAudioMute;
 	base::unique_qptr<Ui::PaddingWrap<Ui::FlatLabel>> _remoteLowBattery;

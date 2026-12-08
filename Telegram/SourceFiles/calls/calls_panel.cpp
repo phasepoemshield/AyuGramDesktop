@@ -591,9 +591,14 @@ void Panel::setIncomingSize(QSize size) {
 	if (_incomingFrameSize == size) {
 		return;
 	}
+	const auto videoVisibilityChanged = _incomingFrameSize.isEmpty()
+		!= size.isEmpty();
 	_incomingFrameSize = size;
 	refreshIncomingGeometry();
 	showControls();
+	if (videoVisibilityChanged) {
+		updateStatusText(_call->state());
+	}
 }
 
 QWidget *Panel::chooseSourceParent() {
@@ -655,6 +660,10 @@ void Panel::refreshIncomingGeometry() {
 
 void Panel::reinitWithCall(Call *call) {
 	_callLifetime.destroy();
+	_updateDurationTimer.cancel();
+	_fingerprint = nullptr;
+	_fingerprintDuration = QString();
+	_incomingFrameSize = QSize();
 	_rateNameFade.stop();
 	_rateCall = nullptr;
 	_rateClose = nullptr;
@@ -670,7 +679,6 @@ void Panel::reinitWithCall(Call *call) {
 		updateControlsShown();
 	});
 	if (!_call) {
-		_fingerprint = nullptr;
 		_incoming = nullptr;
 		_outgoingVideoBubble = nullptr;
 		return;
@@ -1850,7 +1858,14 @@ void Panel::stateChanged(State state) {
 		if (!_call->isKeyShaForFingerprintReady()) {
 			_fingerprint = nullptr;
 		} else if (!_fingerprint) {
-			_fingerprint = CreateFingerprintAndSignalBars(widget(), _call);
+			_fingerprint = CreateFingerprintAndSignalBars(
+				widget(),
+				_call,
+				_fingerprintDuration.value());
+			_fingerprint->sizeValue(
+			) | rpl::skip(1) | rpl::on_next([=] {
+				updateControlsGeometry();
+			}, _fingerprint->lifetime());
 			updateControlsGeometry();
 		}
 	}
@@ -1909,7 +1924,12 @@ void Panel::updateStatusText(State state) {
 		}
 		Unexpected("State in stateChanged()");
 	};
-	_status->setText(statusText());
+	const auto text = statusText();
+	_status->setText(text);
+	const auto showVideoDuration = (state == State::Established)
+		&& !_rateCall
+		&& !_incomingFrameSize.isEmpty();
+	_fingerprintDuration = showVideoDuration ? text : QString();
 	updateStatusGeometry();
 }
 
