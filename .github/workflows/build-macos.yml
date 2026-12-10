@@ -24,9 +24,9 @@ jobs:
         run: |
           brew install automake libtool cmake wget pkg-config gnu-tar ninja nasm meson
 
-      - name: Cache prebuilt Libraries
+      - name: Restore prebuilt Libraries cache
         id: cache-libs
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             Libraries
@@ -37,6 +37,15 @@ jobs:
         if: steps.cache-libs.outputs.cache-hit != 'true'
         run: |
           ./tdesktop/Telegram/build/prepare/mac.sh
+
+      - name: Save prebuilt Libraries cache
+        if: steps.cache-libs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            Libraries
+            ThirdParty
+          key: ayugram-mac-libs-v1-${{ hashFiles('tdesktop/Telegram/build/prepare/prepare.py') }}
 
       - name: Configure AyuGramDesktop (arm64)
         working-directory: tdesktop/Telegram
@@ -53,10 +62,10 @@ jobs:
 
       - name: Package AyuGram-macOS-arm64.zip
         run: |
-          APP_PATH="$(find tdesktop/out/Release -maxdepth 2 -name '*.app' -type d | head -n 1)"
+          APP_PATH="$(find tdesktop/out -maxdepth 3 -name '*.app' -type d | head -n 1)"
           if [ -z "$APP_PATH" ]; then
-            echo "Built .app bundle not found in tdesktop/out/Release" >&2
-            ls -la tdesktop/out/Release || true
+            echo "Built .app bundle not found in tdesktop/out" >&2
+            find tdesktop/out -maxdepth 3 || true
             exit 1
           fi
           echo "Found app bundle: $APP_PATH"

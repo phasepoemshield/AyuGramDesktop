@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_forum_topic.h"
 
+#include "ayu/ayu_realtime_sync.h"
 #include "data/data_channel.h"
 #include "data/data_changes.h"
 #include "data/data_forum.h"
@@ -423,9 +424,18 @@ void ForumTopic::applyTopic(const MTPDforumTopic &data) {
 			}, [](const MTPDdraftMessageEmpty&) {});
 		}
 
+		auto unreadCount = data.vunread_count().v;
+		auto readInboxMax = MsgId(data.vread_inbox_max_id().v);
+		AyuRealTimeSync::reconcileThreadReadState(
+			&session(),
+			peer()->id,
+			_rootId,
+			MsgId(data.vtop_message().v),
+			unreadCount,
+			readInboxMax);
 		_replies->setInboxReadTill(
-			data.vread_inbox_max_id().v,
-			data.vunread_count().v);
+			readInboxMax,
+			unreadCount);
 		_replies->setOutboxReadTill(data.vread_outbox_max_id().v);
 		applyTopicTopMessage(data.vtop_message().v);
 		unreadMentions().setCount(data.vunread_mentions_count().v);

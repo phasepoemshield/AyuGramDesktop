@@ -7,6 +7,7 @@
 #include "ayu/ayu_infra.h"
 
 #include "ayu/ayu_lang.h"
+#include "ayu/ayu_realtime_sync.h"
 #include "ayu/ayu_settings.h"
 #include "ayu/ayu_ui_settings.h"
 #include "ayu/ayu_worker.h"
@@ -50,6 +51,7 @@ void initDatabase() {
 
 void initWorker() {
 	AyuWorker::initialize();
+	AyuRealTimeSync::initialize();
 }
 
 void initRCManager() {

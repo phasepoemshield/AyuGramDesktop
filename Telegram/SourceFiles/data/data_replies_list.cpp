@@ -24,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "apiwrap.h"
 
 // AyuGram includes
+#include "ayu/ayu_realtime_sync.h"
 #include "ayu/ayu_settings.h"
 
 
@@ -985,6 +986,15 @@ void RepliesList::readTill(
 	const auto fast = (tillIdItem && tillIdItem->out()) || !unreadCount.has_value();
 	if (was < now || (fast && now == was)) {
 		setInboxReadTill(now, unreadCount);
+		if (!AyuRealTimeSync::isApplyingRemote() && IsServerMsgId(now)) {
+			const auto clearUnread = unreadCount.has_value() && (*unreadCount == 0);
+			AyuRealTimeSync::recordLocalRead(
+				&_history->session(),
+				_history->peer->id,
+				now,
+				_rootId,
+				clearUnread);
+		}
 		const auto rootFullId = FullMsgId(_history->peer->id, _rootId);
 		if (const auto root = _history->owner().message(rootFullId)) {
 			if (const auto post = root->lookupDiscussionPostOriginal()) {

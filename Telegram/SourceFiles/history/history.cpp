@@ -85,6 +85,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/ayu_realtime_sync.h"
 #include "ayu/ayu_state.h"
 
 
@@ -3467,13 +3468,23 @@ void History::applyDialog(
 		: folderId->v
 		? owner().folder(folderId->v).get()
 		: nullptr;
+	auto unreadCount = data.vunread_count().v;
+	auto maxInboxRead = MsgId(data.vread_inbox_max_id().v);
+	auto unreadMark = data.is_unread_mark();
+	AyuRealTimeSync::reconcileDialogReadState(
+		&session(),
+		peer->id,
+		MsgId(data.vtop_message().v),
+		unreadCount,
+		maxInboxRead,
+		unreadMark);
 	applyDialogFields(
 		folder,
-		data.vunread_count().v,
-		data.vread_inbox_max_id().v,
+		unreadCount,
+		maxInboxRead,
 		data.vread_outbox_max_id().v);
 	applyDialogTopMessage(data.vtop_message().v);
-	setUnreadMark(data.is_unread_mark());
+	setUnreadMark(unreadMark);
 	unreadMentions().setCount(data.vunread_mentions_count().v);
 	unreadReactions().setCount(data.vunread_reactions_count().v);
 	const auto pollVotesCount = data.vunread_poll_votes_count().v;

@@ -10,6 +10,7 @@
 #include "lang_auto.h"
 #include "api/api_common.h"
 #include "ayu/ayu_settings.h"
+#include "ayu/ayu_realtime_sync.h"
 #include "ayu/ayu_state.h"
 #include "ayu/ayu_worker.h"
 #include "ayu/data/entities.h"
@@ -413,6 +414,14 @@ void MarkAsReadThread(not_null<Data::Thread*> thread) {
 void readHistory(not_null<HistoryItem*> message) {
 	const auto history = message->history();
 	const auto tillId = message->id;
+	if (!AyuRealTimeSync::isApplyingRemote() && IsServerMsgId(tillId)) {
+		AyuRealTimeSync::recordLocalRead(
+			&history->session(),
+			history->peer->id,
+			tillId,
+			MsgId(0),
+			true);
+	}
 
 	history->session().data().histories()
 		.sendRequest(history,

@@ -108,6 +108,8 @@ PRIVATE
 )
 
 set(ayugram_files
+        ayu/ayu_realtime_sync.cpp
+        ayu/ayu_realtime_sync.h
         ayu/ayu_worker.cpp
         ayu/ayu_worker.h
         ayu/ayu_url_handlers.cpp

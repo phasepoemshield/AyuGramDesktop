@@ -36,6 +36,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 // AyuGram includes
 #include "ayu/ayu_settings.h"
+#include "ayu/ayu_realtime_sync.h"
 #include "ayu/ayu_worker.h"
 #include "ayu/data/messages_storage.h"
 #include "ayu/utils/telegram_helpers.h"
@@ -264,6 +265,10 @@ void Histories::readInboxTill(
 		).arg(tillId.bare
 		).arg(Logs::b(force)));
 
+	const auto beforeUnread = history->unreadCount();
+	const auto beforeMarked = history->unreadMark();
+	const auto beforeTill = history->inboxReadTillId();
+
 	const auto syncGuard = gsl::finally([&] {
 		DEBUG_LOG(("Reading: in guard, unread %1."
 			).arg(history->unreadCount()));
@@ -278,6 +283,22 @@ void Histories::readInboxTill(
 					history->updateChatListEntry();
 				}
 			}
+		}
+		const auto afterUnread = history->unreadCount();
+		const auto afterMarked = history->unreadMark();
+		const auto afterTill = history->inboxReadTillId();
+		const auto effectiveTill = std::max(tillId, afterTill);
+		const auto changed = (afterTill > beforeTill)
+			|| (beforeUnread > 0 && afterUnread < beforeUnread)
+			|| (beforeMarked && !afterMarked);
+		if (changed && IsServerMsgId(effectiveTill) && !AyuRealTimeSync::isApplyingRemote()) {
+			const auto clearUnread = (afterUnread == 0 && !afterMarked);
+			AyuRealTimeSync::recordLocalRead(
+				&session(),
+				history->peer->id,
+				effectiveTill,
+				MsgId(0),
+				clearUnread);
 		}
 	});
 
@@ -526,6 +547,27 @@ void Histories::changeDialogUnreadMark(
 		not_null<History*> history,
 		bool unread) {
 	history->setUnreadMark(unread);
+	if (!AyuRealTimeSync::isApplyingRemote()) {
+		if (unread) {
+			AyuRealTimeSync::recordLocalUnreadMark(
+				&session(),
+				history->peer->id,
+				MsgId(0));
+		} else {
+			const auto last = history->lastServerMessage();
+			const auto maxId = std::max(
+				last ? last->id : MsgId(0),
+				history->inboxReadTillId());
+			if (IsServerMsgId(maxId)) {
+				AyuRealTimeSync::recordLocalRead(
+					&session(),
+					history->peer->id,
+					maxId,
+					MsgId(0),
+					true);
+			}
+		}
+	}
 
 	using Flag = MTPmessages_MarkDialogUnread::Flag;
 	session().api().request(MTPmessages_MarkDialogUnread(
