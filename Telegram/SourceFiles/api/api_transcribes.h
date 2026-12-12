@@ -21,9 +21,10 @@ namespace Api {
 struct SummaryEntry {
 	TextWithEntities result;
 	LanguageId languageId;
+	QString sourceText;
 	bool shown = false;
 	bool loading = false;
-	bool premiumRequired = false;
+	bool local = false;
 	mtpRequestId requestId = 0;
 };
 
@@ -63,6 +64,7 @@ public:
 private:
 	void load(not_null<HistoryItem*> item);
 	void summarize(not_null<HistoryItem*> item);
+	void summarizeLocally(not_null<HistoryItem*> item, bool shown = true);
 
 	const not_null<Main::Session*> _session;
 	MTP::Sender _api;

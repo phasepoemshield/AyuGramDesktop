@@ -277,9 +277,8 @@ void BuildQoLToggles(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 
 	ayu.addSectionDivider();
 
+	builder.addSubsectionTitle(tr::ayu_CallHotkeys());
 	if (base::GlobalShortcutsAvailable()) {
-		builder.addSubsectionTitle(rpl::single(QString("Call Hotkeys (Discord)")));
-
 		struct RecorderState {
 			std::shared_ptr<base::GlobalShortcutManager> manager;
 			int activeIndex = -1;
@@ -397,8 +396,15 @@ void BuildQoLToggles(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 			.setter = &AyuSettings::setDeafenAutoMutesMic,
 		});
 
-		ayu.addSectionDivider();
+#ifdef Q_OS_MAC
+		if (!base::GlobalShortcutsAllowed()) {
+			builder.addDividerText(tr::ayu_CallHotkeysMacPermission());
+		}
+#endif // Q_OS_MAC
+	} else {
+		builder.addDividerText(tr::ayu_CallHotkeysUnavailable());
 	}
+	ayu.addSectionDivider();
 
 	builder.addSubsectionTitle(rpl::single(QString("Webview")));
 

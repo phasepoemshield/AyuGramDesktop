@@ -22,7 +22,94 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session_settings.h"
 #include "spellcheck/spellcheck_types.h"
 
+#include <QtCore/QHash>
+#include <QtCore/QSet>
+#include <QtCore/QStringList>
+#include <QtCore/QTextBoundaryFinder>
+
 namespace Api {
+namespace {
+
+QString ExtractSummary(const QString &text) {
+	const auto budget = std::min(qsizetype(480), text.size() / 2);
+	if (budget < 2) {
+		return {};
+	}
+	struct Sentence {
+		QString text;
+		QSet<QString> words;
+	};
+	auto sentences = std::vector<Sentence>();
+	auto frequencies = QHash<QString, int>();
+	for (const auto &paragraph : text.split(u'\n', Qt::SkipEmptyParts)) {
+		auto boundary = QTextBoundaryFinder(QTextBoundaryFinder::Sentence, paragraph);
+		for (auto start = qsizetype(0); ; ) {
+			const auto end = boundary.toNextBoundary();
+			if (end < 0) {
+				break;
+			}
+			auto sentence = paragraph.mid(start, end - start).trimmed();
+			start = end;
+			if (sentence.isEmpty()) {
+				continue;
+			}
+			auto words = QSet<QString>();
+			auto word = QString();
+			for (const auto letter : sentence.toLower() + u' ') {
+				if (letter.isLetterOrNumber()) {
+					word.append(letter);
+				} else {
+					if (word.size() >= 4 && !words.contains(word)) {
+						words.insert(word);
+						++frequencies[word];
+					}
+					word.clear();
+				}
+			}
+			sentences.push_back({ std::move(sentence), std::move(words) });
+		}
+	}
+	auto ranked = std::vector<std::pair<qsizetype, size_t>>();
+	for (auto i = size_t(0); i != sentences.size(); ++i) {
+		const auto &words = sentences[i].words;
+		auto score = 0;
+		for (const auto &word : words) {
+			score += std::min(3, frequencies.value(word) - 1);
+		}
+		ranked.emplace_back(-score / std::max(qsizetype(1), words.size() / 4), i);
+	}
+	std::sort(ranked.begin(), ranked.end());
+	auto selected = std::vector<size_t>();
+	auto remaining = budget;
+	for (const auto &entry : ranked) {
+		const auto index = entry.second;
+		const auto length = sentences[index].text.size();
+		if (length <= remaining) {
+			selected.push_back(index);
+			remaining -= length + 1;
+			if (selected.size() == 3) {
+				break;
+			}
+		}
+	}
+	if (selected.empty()) {
+		const auto &source = ranked.empty() ? text : sentences[ranked.front().second].text;
+		auto boundary = QTextBoundaryFinder(QTextBoundaryFinder::Grapheme, source);
+		boundary.setPosition(budget - 1);
+		const auto end = boundary.isAtBoundary()
+			? boundary.position()
+			: boundary.toPreviousBoundary();
+		return source.left(end).trimmed() + u'…';
+	}
+	std::sort(selected.begin(), selected.end());
+	auto result = QStringList();
+	for (const auto index : selected) {
+		result.push_back(sentences[index].text);
+	}
+	return result.join(u'\n');
+}
+
+} // namespace
 
 Transcribes::Transcribes(not_null<ApiWrap*> api)
 : _session(&api->session())
@@ -123,10 +210,11 @@ void Transcribes::toggleSummary(not_null<HistoryItem*> item) {
 		summarize(item);
 	} else if (!i->second.loading) {
 		auto &entry = i->second;
-		if (entry.result.empty()) {
+		if (entry.result.empty()
+			|| (entry.local && entry.sourceText != item->translatedText().text)) {
 			summarize(item);
 		} else {
-			entry.shown = entry.premiumRequired ? false : !entry.shown;
+			entry.shown = !entry.shown;
 			_session->data().requestItemResize(item);
 			if (entry.shown) {
 				_session->data().requestItemShowHighlight(item);
@@ -236,8 +324,28 @@ void Transcribes::load(not_null<HistoryItem*> item) {
 	entry.pending = false;
 }
 
+void Transcribes::summarizeLocally(not_null<HistoryItem*> item, bool shown) {
+	auto &entry = _summaries[item->fullId()];
+	entry.sourceText = item->translatedText().text;
+	entry.result = TextWithEntities(ExtractSummary(entry.sourceText.trimmed()));
+	entry.languageId = item->history()->translatedTo();
+	entry.local = true;
+	entry.loading = false;
+	entry.requestId = 0;
+	entry.shown = shown && !entry.result.empty();
+	item->setHasSummaryEntry();
+	_session->data().requestItemTextRefresh(item);
+	if (entry.shown) {
+		_session->data().requestItemShowHighlight(item);
+	}
+}
+
 void Transcribes::summarize(not_null<HistoryItem*> item) {
 	if (!item->isHistoryEntry() || item->isLocal()) {
+		return;
+	}
+	if (!_session->premium() || !item->canBeSummarized()) {
+		summarizeLocally(item);
 		return;
 	}
 
@@ -255,29 +363,32 @@ void Transcribes::summarize(not_null<HistoryItem*> item) {
 		langCode.isEmpty() ? MTPstring() : MTP_string(langCode),
 		MTPstring() // tone
 	)).done([=](const MTPTextWithEntities &result) {
+		const auto item = _session->data().message(id);
+		if (!item) {
+			_summaries.erase(id);
+			return;
+		}
 		const auto &data = result.data();
+		if (qs(data.vtext()).trimmed().isEmpty()) {
+			summarizeLocally(item);
+			return;
+		}
 		auto &entry = _summaries[id];
 		entry.requestId = 0;
 		entry.loading = false;
-		entry.premiumRequired = false;
+		entry.local = false;
+		entry.sourceText.clear();
 		entry.languageId = translatedTo;
 		entry.result = TextWithEntities(
 			qs(data.vtext()),
 			Api::EntitiesFromMTP(_session, data.ventities().v));
+		_session->data().requestItemTextRefresh(item);
+		_session->data().requestItemShowHighlight(item);
+	}).fail([=](const MTP::Error &) {
 		if (const auto item = _session->data().message(id)) {
-			_session->data().requestItemTextRefresh(item);
-			_session->data().requestItemShowHighlight(item);
-		}
-	}).fail([=](const MTP::Error &error) {
-		auto &entry = _summaries[id];
-		if (error.type() == u"SUMMARY_FLOOD_PREMIUM"_q) {
-			entry.premiumRequired = true;
-		}
-		entry.requestId = 0;
-		entry.shown = false;
-		entry.loading = false;
-		if (const auto item = _session->data().message(id)) {
-			_session->data().requestItemTextRefresh(item);
+			summarizeLocally(item);
+		} else {
+			_summaries.erase(id);
 		}
 	}).send();
 
@@ -292,7 +403,7 @@ void Transcribes::summarize(not_null<HistoryItem*> item) {
 
 void Transcribes::checkSummaryToTranslate(FullMsgId id) {
 	const auto i = _summaries.find(id);
-	if (i == _summaries.end() || i->second.result.empty()) {
+	if (i == _summaries.end() || i->second.loading || i->second.result.empty()) {
 		return;
 	}
 	const auto item = _session->data().message(id);
@@ -300,7 +411,11 @@ void Transcribes::checkSummaryToTranslate(FullMsgId id) {
 		return;
 	}
 	const auto translatedTo = item->history()->translatedTo();
-	if (i->second.languageId != translatedTo) {
+	if (i->second.local) {
+		if (i->second.sourceText != item->translatedText().text) {
+			summarizeLocally(item, i->second.shown);
+		}
+	} else if (i->second.languageId != translatedTo) {
 		i->second.result = tr::lng_contacts_loading(tr::now, tr::italic);
 		summarize(item);
 	}

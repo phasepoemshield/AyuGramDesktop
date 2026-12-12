@@ -8784,6 +8784,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "ayu_DocsText" = "Documentation";
 "ayu_CategoryGeneral" = "General";
 "ayu_CategoryAppearance" = "Appearance";
+"ayu_CallHotkeys" = "Call hotkeys";
+"ayu_CallHotkeysMacPermission" = "Select a shortcut to open macOS privacy settings, then allow AyuGram to monitor keyboard input.";
+"ayu_CallHotkeysUnavailable" = "Global call hotkeys are unavailable on this device.";
 "ayu_CategoryChats" = "Chats";
 "ayu_CategoryOther" = "Other";
 "ayu_CategoryGhostMode" = "Ghost Mode";

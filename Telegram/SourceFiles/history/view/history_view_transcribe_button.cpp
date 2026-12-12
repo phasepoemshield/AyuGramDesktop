@@ -16,7 +16,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "main/main_session.h"
 #include "lang/lang_keys.h"
-#include "settings/sections/settings_premium.h"
 #include "ui/chat/chat_style.h"
 #include "ui/effects/radial_animation.h"
 #include "ui/effects/ripple_animation.h"
@@ -331,13 +330,10 @@ void TranscribeButton::paint(
 
 bool TranscribeButton::hasLock() const {
 	const auto session = &_item->history()->session();
-	if (session->premium()) {
+	if (_summarize || session->premium()) {
 		return false;
 	}
 	const auto transcribes = &session->api().transcribes();
-	if (_summarize) {
-		return transcribes->summary(_item).premiumRequired;
-	}
 	if (transcribes->freeFor(_item) || transcribes->trialsCount()) {
 		return false;
 	}
@@ -378,22 +374,16 @@ ClickHandlerPtr TranscribeButton::link() {
 		if (!item) {
 			return;
 		}
-		if (session->premium()) {
-			auto &transcribes = session->api().transcribes();
-			return summarize
-				? transcribes.toggleSummary(item)
-				: transcribes.toggle(item);
+		auto &transcribes = session->api().transcribes();
+		if (summarize) {
+			return transcribes.toggleSummary(item);
+		} else if (session->premium()) {
+			return transcribes.toggle(item);
 		}
 		const auto my = context.other.value<ClickHandlerContext>();
 		if (hasLock()) {
 			if (const auto controller = my.sessionWindow.get()) {
-				if (summarize) {
-					Settings::ShowPremium(controller, u"summary"_q);
-				} else {
-					ShowPremiumPreviewBox(
-						controller,
-						PremiumFeature::VoiceToText);
-				}
+				ShowPremiumPreviewBox(controller, PremiumFeature::VoiceToText);
 			}
 		} else {
 			const auto max = session->api().transcribes().trialsMaxLengthMs();
@@ -409,11 +399,7 @@ ClickHandlerPtr TranscribeButton::link() {
 					}
 				}
 			}
-			if (summarize) {
-				session->api().transcribes().toggleSummary(item);
-			} else {
-				session->api().transcribes().toggle(item);
-			}
+			transcribes.toggle(item);
 		}
 	});
 	return _link;

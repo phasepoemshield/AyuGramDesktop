@@ -7329,8 +7329,13 @@ const HistoryMessageEdited *Message::displayedEditBadge() const {
 }
 
 void Message::ensureSummarizeButton() const {
-	if (data()->canBeSummarized()
-		/*&& item->originalText().text.size() >= kSummarizeThreshold*/) {
+	const auto item = data();
+	constexpr auto kMinimumSummaryLength = 600;
+	if (item->canBeSummarized()
+		|| (!item->out()
+			&& item->isRegular()
+			&& item->allowsForward()
+			&& item->originalText().text.size() >= kMinimumSummaryLength)) {
 		if (!_summarize) {
 			_summarize
 				= std::make_unique<TranscribeButton>(data(), false, true);
